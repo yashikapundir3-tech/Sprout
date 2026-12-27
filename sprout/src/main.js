@@ -52,16 +52,42 @@ const validColor = color => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(
   for (const name of subjects) {
     if (validColor(colors[name])) continue;
 
-    const distance = (a, b) => {
+   const distance = (a, b) => {
     const rgb = hex => [1, 3, 5].map(
-        i => parseInt(hex.slice(i, i + 2), 16)
+        i => {
+            const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+            return v <= 0.04045
+                ? v / 12.92
+                : ((v + 0.055) / 1.055) ** 2.4;
+        }
     );
-    const x = rgb(a);
-    const y = rgb(b);
-    return Math.sqrt(
-        x.reduce((sum, value, i) =>
-            sum + (value - y[i]) ** 2, 0)
-    );
+
+    const matrices = [
+        [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+        [[0.152286, 1.052583, -0.204868],
+         [0.114503, 0.786281, 0.099216],
+         [-0.003882, -0.048116, 1.051998]],
+        [[0.367322, 0.860646, -0.227968],
+         [0.280085, 0.672501, 0.047413],
+         [-0.011820, 0.042940, 0.968881]],
+        [[1.255528, -0.076749, -0.178779],
+         [-0.078411, 0.930809, 0.147602],
+         [0.004733, 0.691367, 0.303900]]
+    ];
+
+    const simulate = (values, matrix) =>
+        matrix.map(row => Math.max(0, Math.min(1,
+            row.reduce((sum, v, i) => sum + v * values[i], 0)
+        )));
+
+    return Math.min(...matrices.map(matrix => {
+        const x = simulate(rgb(a), matrix);
+        const y = simulate(rgb(b), matrix);
+
+        return Math.sqrt(x.reduce(
+            (sum, v, i) => sum + (v - y[i]) ** 2, 0
+        ));
+    }));
 };
 
 const separation = candidate => used.size
